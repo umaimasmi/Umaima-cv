@@ -7,7 +7,103 @@ if (!dataElement || !app) {
   throw new Error('Les données du CV ou le point de montage sont introuvables.')
 }
 
-const cv = JSON.parse(dataElement.textContent)
+const embeddedCv = JSON.parse(dataElement.textContent)
+const draftStorageKey = 'umaima-cv-draft-v1'
+const publishedStorageKey = 'umaima-cv-published-v1'
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function hasStringFields(value, fields) {
+  return isRecord(value) && fields.every((field) => typeof value[field] === 'string')
+}
+
+function hasEntries(value, validateEntry) {
+  return Array.isArray(value) && value.every(validateEntry)
+}
+
+function isSafePortraitSource(source) {
+  if (typeof source !== 'string') return false
+  if (/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(source)) {
+    return source.length <= 2500000
+  }
+
+  try {
+    const url = new URL(source, window.location.href)
+    return url.origin === window.location.origin && !source.startsWith('//')
+  } catch {
+    return false
+  }
+}
+
+function isValidCvData(value) {
+  const identityFields = [
+    'name', 'title', 'titleComplement', 'location', 'availability', 'intro',
+    'portraitSrc', 'portraitAlt', 'summary', 'focus',
+  ]
+  const experienceFields = ['organization', 'location', 'role', 'period']
+  const educationFields = ['qualification', 'institution', 'period']
+
+  return isRecord(value)
+    && hasStringFields(value.meta, Object.keys(embeddedCv.meta))
+    && hasEntries(value.navigation, (item) => hasStringFields(item, ['label', 'target']))
+    && value.navigation.length >= 2
+    && value.navigation.every((item) => /^[a-z0-9_-]+$/i.test(item.target))
+    && hasStringFields(value.identity, identityFields)
+    && ['heroEyebrow', 'heroPositioning', 'heroIntroduction'].every(
+      (field) => value.identity[field] === undefined || typeof value.identity[field] === 'string'
+    )
+    && isSafePortraitSource(value.identity.portraitSrc)
+    && hasStringFields(value.sections, Object.keys(embeddedCv.sections))
+    && hasEntries(value.experiences, (item) =>
+      hasStringFields(item, experienceFields)
+      && Array.isArray(item.details)
+      && item.details.every((detail) => typeof detail === 'string'))
+    && hasEntries(value.education, (item) =>
+      hasStringFields(item, educationFields)
+      && ['status', 'specialization'].every(
+        (field) => item[field] === undefined || typeof item[field] === 'string'
+      ))
+    && hasEntries(value.skills, (item) =>
+      hasStringFields(item, ['category'])
+      && Array.isArray(item.items)
+      && item.items.every((skill) => typeof skill === 'string'))
+    && hasEntries(value.languages, (item) => hasStringFields(item, ['name', 'level']))
+    && hasEntries(value.certifications, (item) => hasStringFields(item, ['name', 'detail']))
+    && isRecord(value.projects)
+    && hasEntries(value.projects.selected, (item) =>
+      hasStringFields(item, ['name', 'period', 'location', 'description']))
+    && hasStringFields(value.contact, ['invitation', 'actionLabel', 'closing'])
+    && hasEntries(value.contact.items, (item) =>
+      hasStringFields(item, ['label', 'value', 'href']))
+    && hasEntries(value.metrics, (item) => hasStringFields(item, ['value', 'label']))
+    && typeof value.footer === 'string'
+}
+
+const isAdminPreview = new URLSearchParams(window.location.search).get('cv-preview') === 'draft'
+const storageKeys = isAdminPreview
+  ? [draftStorageKey, publishedStorageKey]
+  : [publishedStorageKey]
+let cv = embeddedCv
+
+try {
+  for (const storageKey of storageKeys) {
+    const storedCv = window.localStorage.getItem(storageKey)
+    if (!storedCv) continue
+
+    const candidate = JSON.parse(storedCv)
+    if (!isValidCvData(candidate)) {
+      throw new TypeError('Les données enregistrées ne correspondent pas au format du CV.')
+    }
+
+    cv = candidate
+    break
+  }
+} catch (error) {
+  console.error('Impossible de charger les données enregistrées du CV.', error)
+}
+
 const nameParts = cv.identity.name.trim().split(/\s+/)
 const monogram = nameParts.map((part) => part[0]).join('')
 
@@ -40,7 +136,7 @@ function contactLink(item) {
 
 function sectionHeading(number, title, headingId, description = '') {
   return `
-    <div class="section-heading reveal-target">
+    <div class="section-heading">
       <span class="section-index" aria-hidden="true">${number}</span>
       <div>
         <h2 id="${escapeHTML(headingId)}">${escapeHTML(title)}</h2>
@@ -55,7 +151,7 @@ const navigation = cv.navigation.map(({ label, target }) => `
 `).join('')
 
 const experiences = cv.experiences.map((experience, index) => `
-  <article class="experience-row reveal-target${index === 0 ? ' experience-row--featured' : ''}">
+  <article class="experience-row${index === 0 ? ' experience-row--featured' : ''}">
     <div class="experience-date">
       <span class="experience-number">${String(index + 1).padStart(2, '0')}</span>
       <span>${escapeHTML(experience.period)}</span>
@@ -76,7 +172,7 @@ const experiences = cv.experiences.map((experience, index) => `
 `).join('')
 
 const education = cv.education.map((item, index) => `
-  <article class="education-card reveal-target${item.status ? ' education-card--current' : ''}">
+  <article class="education-card${item.status ? ' education-card--current' : ''}">
     <div class="education-topline">
       <span>${escapeHTML(item.period)}</span>
       ${item.status ? `<span class="education-status">${escapeHTML(item.status)}</span>` : ''}
@@ -89,7 +185,7 @@ const education = cv.education.map((item, index) => `
 `).join('')
 
 const skills = cv.skills.map((group) => `
-  <article class="skill-group reveal-target">
+  <article class="skill-group">
     <h3>${escapeHTML(group.category)}</h3>
     <ul class="skill-group-list">
       ${group.items.map((skill) => `<li>${escapeHTML(skill)}</li>`).join('')}
@@ -98,7 +194,7 @@ const skills = cv.skills.map((group) => `
 `).join('')
 
 const languages = cv.languages.map((language) => `
-  <li class="language-row reveal-target">
+  <li class="language-row">
     <span>${escapeHTML(language.name)}</span>
     <span>${escapeHTML(language.level)}</span>
   </li>
@@ -112,7 +208,7 @@ const certifications = cv.certifications.map((certification) => `
 `).join('')
 
 const projects = cv.projects.selected.map((project) => `
-  <article class="project-feature reveal-target">
+  <article class="project-feature">
     <div class="project-feature-meta">
       <span class="project-period">${escapeHTML(project.period)}</span>
       <span>${escapeHTML(project.location)}</span>
@@ -204,9 +300,9 @@ const heroName = `
   ${nameParts.length > 1 ? `<span class="hero-surname">${escapeHTML(nameParts.slice(1).map((part) => `${part.charAt(0)}${part.slice(1).toLowerCase()}`).join(' '))}</span>` : ''}
 `
 
-const heroEyebrow = 'COORDINATION ÉVÉNEMENTIELLE B2B · RELATIONS PARTENARIALES · PROJETS INTERNATIONAUX'
-const heroPositioning = 'Coordination événementielle B2B, relations partenariales et projets internationaux.'
-const heroIntroduction = 'Étudiante en Master Stratégie et Management à l’International à l’Université Paris-Saclay, j’ai développé une expérience en coordination d’événements professionnels et en relations partenariales dans un environnement franco-indien.'
+const heroEyebrow = cv.identity.heroEyebrow ?? 'COORDINATION ÉVÉNEMENTIELLE B2B · RELATIONS PARTENARIALES · PROJETS INTERNATIONAUX'
+const heroPositioning = cv.identity.heroPositioning ?? 'Coordination événementielle B2B, relations partenariales et projets internationaux.'
+const heroIntroduction = cv.identity.heroIntroduction ?? 'Étudiante en Master Stratégie et Management à l’International à l’Université Paris-Saclay, j’ai développé une expérience en coordination d’événements professionnels et en relations partenariales dans un environnement franco-indien.'
 
 app.innerHTML = `
   <a class="skip-link" href="#contenu">${escapeHTML(cv.meta.skipLink)}</a>
@@ -426,94 +522,68 @@ if ('IntersectionObserver' in window) {
 }
 
 async function initializeMotion() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const prefersReducedMotion = window.matchMedia(
+    '(prefers-reduced-motion: reduce)'
+  )
 
-  let animationTargets = []
+  if (prefersReducedMotion.matches) return
+
   let animationContext
 
   try {
-    const [gsapModule, scrollTriggerModule] = await Promise.all([
+    const [{ gsap }, { ScrollTrigger }] = await Promise.all([
       import('gsap'),
       import('gsap/ScrollTrigger'),
     ])
-    const { gsap } = gsapModule
-    const { ScrollTrigger } = scrollTriggerModule
-    animationTargets = gsap.utils.toArray(
-      '.hero-name, .hero-positioning, .hero-intro, .hero-portrait, .hero-details > *, .hero-actions .button, .section-heading, #profil .profile-layout > *, #profil .profile-metrics > *, .experience-row, .education-card, .skill-group, .language-row, .certification-row, .project-feature, #contact .contact-layout > *, #contact .contact-footer > *'
-    )
 
     gsap.registerPlugin(ScrollTrigger)
     animationContext = gsap.context(() => {
-      gsap.timeline({ defaults: { ease: 'power2.out' } })
-        .fromTo('.hero-name', { autoAlpha: 0, y: 18 }, {
+      // 1. Subtle hero entrance: text and photograph
+      gsap.fromTo(
+        '.hero-copy, .hero-portrait',
+        { autoAlpha: 0 },
+        {
           autoAlpha: 1,
-          y: 0,
-          duration: 0.52,
-          immediateRender: false,
-        })
-        .fromTo('.hero-positioning, .hero-intro', { autoAlpha: 0, y: 10 }, {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.42,
+          duration: 0.45,
+          ease: 'power1.out',
           stagger: 0.08,
-          immediateRender: false,
-        }, '-=0.2')
-        .fromTo('.hero-portrait', { autoAlpha: 0, scale: 0.985 }, {
-          autoAlpha: 1,
-          scale: 1,
-          duration: 0.58,
-          immediateRender: false,
-        }, '-=0.18')
-        .fromTo('.hero-details > *, .hero-actions .button', { autoAlpha: 0, y: 8 }, {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.35,
-          stagger: 0.055,
-          immediateRender: false,
-        }, '-=0.2')
+        }
+      )
 
-      function revealEach(selector, staggerStep = 0.05) {
-        gsap.utils.toArray(selector).forEach((target, index) => {
-          gsap.fromTo(target, { autoAlpha: 0, y: 12 }, {
+      // 2. Subtle scroll reveals for major content blocks
+      const revealTargets = gsap.utils.toArray(
+        '.section-heading, .experience-row, .education-card, .skill-group, .project-feature'
+      )
+
+      revealTargets.forEach((element) => {
+        gsap.fromTo(
+          element,
+          { autoAlpha: 0 },
+          {
             autoAlpha: 1,
-            y: 0,
-            duration: 0.5,
-            delay: Math.min(index * staggerStep, 0.18),
-            ease: 'power2.out',
+            duration: 0.35,
+            ease: 'power1.out',
             immediateRender: false,
-            onComplete: () => {
-              target.style.removeProperty('opacity')
-              target.style.removeProperty('visibility')
-              target.style.removeProperty('transform')
-            },
             scrollTrigger: {
-              trigger: target,
-              start: 'top 88%',
+              trigger: element,
+              start: 'top 90%',
               once: true,
             },
-          })
-        })
-      }
+          }
+        )
+      })
 
-      revealEach('.section-heading')
-      revealEach('#profil .profile-layout > *, #profil .profile-metrics > *')
-      revealEach('.experience-row', 0.07)
-      revealEach('.education-card', 0.07)
-      revealEach('.skill-group', 0.07)
-      revealEach('#langues .language-row, #langues .certification-row')
-      revealEach('.project-feature')
-      revealEach('#contact .contact-layout > *, #contact .contact-footer > *')
+      ScrollTrigger.refresh()
+
     }, document.body)
 
-    ScrollTrigger.refresh()
   } catch (error) {
     if (animationContext) animationContext.revert()
-    animationTargets.forEach((target) => {
-      target.style.removeProperty('opacity')
-      target.style.removeProperty('visibility')
-      target.style.removeProperty('transform')
-    })
-    console.error('Les animations du site n’ont pas pu être initialisées.', error)
+
+    console.error(
+      'Animation initialisation failed:',
+      error
+    )
   }
 }
 
