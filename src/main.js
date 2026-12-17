@@ -417,6 +417,7 @@ app.innerHTML = `
     <footer class="page-footer section-inner">
       <span>${escapeHTML(cv.footer)}</span>
       <a href="#accueil">${escapeHTML(cv.identity.name)} <span aria-hidden="true">↑</span></a>
+      <a href="./mentions-legales.html">Mentions légales</a>
     </footer>
   </main>
 
