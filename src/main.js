@@ -311,8 +311,8 @@ const heroIntroduction = cv.identity.heroIntroduction ?? 'Étudiante en Master S
 
 app.innerHTML = `
   <a class="skip-link" href="#contenu">${escapeHTML(cv.meta.skipLink)}</a>
+  <span class="reading-progress" aria-hidden="true"></span>
   <nav class="site-nav" aria-label="${escapeHTML(cv.meta.navigationLabel)}">
-    <span class="reading-progress" aria-hidden="true"></span>
     <div class="site-nav-inner mx-auto flex items-center justify-between">
       <a class="nav-mark" href="#accueil" aria-label="${escapeHTML(cv.identity.name)}">${escapeHTML(monogram)}<span>.</span></a>
       <div class="nav-links flex items-center">${navigation}</div>
@@ -420,6 +420,10 @@ app.innerHTML = `
     </footer>
   </main>
 
+  <button class="back-to-top" type="button" aria-label="Retour en haut" title="Retour en haut">
+    <i data-lucide="arrow-up" aria-hidden="true"></i>
+  </button>
+
   <main class="print-document" aria-label="${escapeHTML(cv.meta.documentTitle)}">
     <article class="print-page print-page--first">
       <header class="print-header">
@@ -512,6 +516,25 @@ document.querySelectorAll('.print-trigger').forEach((button) => {
     window.print()
   })
 })
+
+const backToTopButton = document.querySelector('.back-to-top')
+
+if (backToTopButton) {
+  const updateBackToTopVisibility = () => {
+    backToTopButton.classList.toggle('is-visible', window.scrollY > 400)
+  }
+
+  window.addEventListener('scroll', updateBackToTopVisibility, { passive: true })
+  updateBackToTopVisibility()
+
+  backToTopButton.addEventListener('click', () => {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion.matches ? 'auto' : 'smooth',
+    })
+  })
+}
 
 const navLinks = [...document.querySelectorAll('.nav-link')]
 const observedSections = navLinks
@@ -613,5 +636,18 @@ function updateReadingProgress() {
 }
 
 updateReadingProgress()
-window.addEventListener('scroll', updateReadingProgress, { passive: true })
-window.addEventListener('resize', updateReadingProgress)
+
+let readingProgressFrame = 0
+
+function scheduleReadingProgressUpdate() {
+  if (readingProgressFrame) return
+
+  readingProgressFrame = window.requestAnimationFrame(() => {
+    readingProgressFrame = 0
+    updateReadingProgress()
+  })
+}
+
+window.addEventListener('scroll', scheduleReadingProgressUpdate, { passive: true })
+window.addEventListener('resize', scheduleReadingProgressUpdate)
+window.addEventListener('load', scheduleReadingProgressUpdate)
