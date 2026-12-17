@@ -459,6 +459,20 @@ img {
   line-height: 1.05;
 }
 
+.section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.section-heading-icon {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--accent);
+  stroke-width: 1.6;
+}
+
 .section-description {
   max-width: 650px;
   margin: 0.9rem 0 0;
@@ -927,6 +941,21 @@ img {
   color: var(--accent-dark);
   font-size: 0.8rem;
   overflow-wrap: anywhere;
+}
+
+a.contact-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.contact-icon,
+.contact-action-icon {
+  flex: 0 0 auto;
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--accent);
+  stroke-width: 1.7;
 }
 
 @media screen {

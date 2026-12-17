@@ -1,4 +1,5 @@
 import './style.css'
+import { createIcons, icons } from 'lucide'
 
 const dataElement = document.querySelector('#cv-data')
 const app = document.querySelector('#app')
@@ -130,16 +131,20 @@ function contactLink(item) {
   const externalAttributes = isLinkedInProfile
     ? ' target="_blank" rel="noopener noreferrer"'
     : ''
+  const iconName = isLinkedInProfile ? 'network' : 'mail'
 
-  return `<a class="contact-value" href="${escapeHTML(href)}"${externalAttributes}>${value}</a>`
+  return `<a class="contact-value" href="${escapeHTML(href)}"${externalAttributes}><i class="contact-icon" data-lucide="${iconName}" aria-hidden="true"></i><span>${value}</span></a>`
 }
 
-function sectionHeading(number, title, headingId, description = '') {
+function sectionHeading(number, title, headingId, iconName, description = '') {
   return `
     <div class="section-heading">
       <span class="section-index" aria-hidden="true">${number}</span>
       <div>
-        <h2 id="${escapeHTML(headingId)}">${escapeHTML(title)}</h2>
+        <div class="section-title-row">
+          <i class="section-heading-icon" data-lucide="${iconName}" aria-hidden="true"></i>
+          <h2 id="${escapeHTML(headingId)}">${escapeHTML(title)}</h2>
+        </div>
         ${description ? `<p class="section-description">${escapeHTML(description)}</p>` : ''}
       </div>
     </div>
@@ -292,7 +297,7 @@ const printSkills = cv.skills.map((group) => `
 
 const emailContact = cv.contact.items.find((item) => item.href && item.href.startsWith('mailto:'))
 const contactAction = emailContact
-  ? `<a class="contact-action" href="${escapeHTML(emailContact.href)}">${escapeHTML(cv.contact.actionLabel)}<span aria-hidden="true">↗</span></a>`
+  ? `<a class="contact-action" href="${escapeHTML(emailContact.href)}"><i class="contact-action-icon" data-lucide="mail" aria-hidden="true"></i><span>${escapeHTML(cv.contact.actionLabel)}</span><span aria-hidden="true">↗</span></a>`
   : ''
 
 const heroName = `
@@ -345,7 +350,7 @@ app.innerHTML = `
 
     <section id="profil" class="content-section profile-section section-band section-band--white" aria-labelledby="titre-profil">
       <div class="section-inner">
-        ${sectionHeading('01', cv.sections.profile, 'titre-profil')}
+        ${sectionHeading('01', cv.sections.profile, 'titre-profil', 'user-round')}
         <div class="profile-layout">
           <p class="profile-statement">${escapeHTML(cv.identity.summary)}</p>
           <aside class="profile-aside">
@@ -358,25 +363,25 @@ app.innerHTML = `
     </section>
 
     <section id="experiences" class="content-section section-inner" aria-labelledby="titre-experiences">
-      ${sectionHeading('02', cv.sections.experience, 'titre-experiences')}
+      ${sectionHeading('02', cv.sections.experience, 'titre-experiences', 'briefcase-business')}
       <div class="experience-list">${experiences}</div>
     </section>
 
     <section id="formation" class="content-section section-band section-band--blue" aria-labelledby="titre-formation">
       <div class="section-inner">
-        ${sectionHeading('03', cv.sections.education, 'titre-formation')}
+        ${sectionHeading('03', cv.sections.education, 'titre-formation', 'graduation-cap')}
         <div class="education-grid">${education}</div>
       </div>
     </section>
 
     <section id="competences" class="content-section section-inner skills-section" aria-labelledby="titre-competences">
-      ${sectionHeading('04', cv.sections.skills, 'titre-competences')}
+      ${sectionHeading('04', cv.sections.skills, 'titre-competences', 'wrench')}
       <div class="skills-grid">${skills}</div>
     </section>
 
     <section id="langues" class="content-section section-band section-band--white" aria-labelledby="titre-langues">
       <div class="section-inner">
-        ${sectionHeading('05', cv.sections.languages, 'titre-langues')}
+        ${sectionHeading('05', cv.sections.languages, 'titre-langues', 'languages')}
         <div class="language-layout">
           <ul class="language-list">${languages}</ul>
           <div class="certifications">
@@ -388,13 +393,13 @@ app.innerHTML = `
     </section>
 
     <section id="projets" class="content-section section-inner project-section" aria-labelledby="titre-projets">
-      ${sectionHeading('06', cv.sections.projects, 'titre-projets')}
+      ${sectionHeading('06', cv.sections.projects, 'titre-projets', 'folder-kanban')}
       <div class="projects-list">${projects}</div>
     </section>
 
     <section id="contact" class="contact-section section-band section-band--warm" aria-labelledby="titre-contact">
       <div class="section-inner">
-        ${sectionHeading('07', cv.sections.contact, 'titre-contact')}
+        ${sectionHeading('07', cv.sections.contact, 'titre-contact', 'mail')}
         <div class="contact-layout">
           <p class="contact-invitation">${escapeHTML(cv.contact.invitation)}</p>
           <ul class="contact-list">${contacts}</ul>
@@ -494,6 +499,13 @@ app.innerHTML = `
 `
 
 document.title = cv.meta.documentTitle
+
+createIcons({
+  icons,
+  attrs: {
+    'aria-hidden': 'true',
+  },
+})
 
 document.querySelectorAll('.print-trigger').forEach((button) => {
   button.addEventListener('click', () => {
